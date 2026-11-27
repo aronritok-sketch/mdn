@@ -44,10 +44,14 @@ def link(path, content):
 # (felülvizsgálat): META_LIMIT = None, és a szakaszok eredeti kerete él.
 # Áron, 2026-11-16 („legyen 10”, CRM 186228486): az „rt” (a katalógus-kampány) a Füstölő-hét és a Black Week alatt
 # (fust, bw, bf, bw2: nov. 13–30.) napi 10 000 Ft, és nem adja át a keretét a v4-nek (rt_fixed).
+# Áron, 2026-11-23 (CRM 186228613, a novemberi 600 ezres keret miatt): a katalógus napi 2 000 Ft – a bw2 is ezt adja.
+# December (mikulas, karacsony, utalvany, vege): a keretet Áron dönti el (CRM 186228639, 6.), a fő chat ütemezi
+# (dec. 1.: 16 000 Ft/nap) – ezekben a szakaszokban a szkript csak a kreatívokat cseréli, keretet nem állít.
 # 11-09 este, Áron: „csinálj egy napi 10.000 forintos katalógus kampányt … ebben jön a bevétel, hiába nincs mérve … tendálj
 # át a Google-ről” → a Meta-plafon ki: a szakaszok eredeti (Áron által jóváhagyott) keretei élnek. Az „rt” mostantól a
 # széles katalógus-kampány (a volt remarketing, 11-09-től széles közönség); nov. 13-ig napi 10 000 Ft.
 META_LIMIT = None
+NO_BUDGET_PHASES = {'mikulas', 'karacsony', 'utalvany', 'vege'}
 META_SHIFT = 0.5
 PMAX_MIN = 10000
 
@@ -82,7 +86,7 @@ PH = {
     }, budget={'v4': 8000, 'rt': 10000, 'pmax': 14000, 'search': 3000}, rt_fixed=True),
     'bw2': dict(ads={
         A1: ('2-black-week-negyzet-1080x1080.jpg', 'Ha karácsonyra keresel valami különlegeset, most érdemes: november 30-ig szinte mindenre 20% kedvezmény.', 'Black Week: −20% szinte mindenre', 'November 30-ig', AKC, 'xmas-bw2-a1'),
-    }, budget={'v4': 8000, 'rt': 10000, 'pmax': 14000, 'search': 3000}, rt_fixed=True),
+    }, budget={'v4': 8000, 'rt': 2000, 'pmax': 14000, 'search': 3000}, rt_fixed=True),
     'mikulas': dict(ads={
         A3: ('4-mikulas-hirfolyam-1080x1350.jpg', 'Mikulásra december 3-án 12 óráig rendelj: díszcsomagolásban, kézzel írt kártyával küldjük – ez most nem kerül semmibe.', 'Ajándék a csizmába', 'Rendelj dec. 3., 12 óráig', AJ, 'xmas-mikulas-a3'),
         A1: ('4-mikulas-negyzet-1080x1080.jpg', 'Apró ajándék, ami jelent is valamit: mala karkötő, füstölő, kis szobor. 15 000 Ft felett egy füstölőt mi teszünk mellé.', 'Díszcsomagolás ajándékba', 'Rendelj dec. 3., 12 óráig', AJ, 'xmas-mikulas-a1'),
@@ -144,6 +148,12 @@ def main(phase, dry=False):
         log['ads'][ad] = job(*call('POST', f'/profiles/{P}/meta-service/ad-creative', body))
     for ad in ph.get('pause', []):
         log['pause'][ad] = 'dry' if dry else call('POST', f'/profiles/{P}/action', {'action': {'type': 'meta_status', 'object': ad, 'status': 'PAUSED'}})
+    if phase in NO_BUDGET_PHASES:
+        log['budget'] = 'kihagyva: a decemberi keretet Áron dönti el, a fő chat ütemezi (CRM 186228639)'
+        logdir = os.environ.get('XMAS_ADS_LOG', '/tmp')
+        json.dump(log, open(os.path.join(logdir, f'xmas-ads-{phase}{"-dry" if dry else ""}.json'), 'w'), ensure_ascii=False, indent=1, default=str)
+        print(json.dumps(log, ensure_ascii=False, default=str)[:3000])
+        return
     b = dict(ph['budget'])
     rt = rt_spends()
     log['rt_spend_3d'] = rt
