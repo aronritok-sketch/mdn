@@ -20,6 +20,10 @@ function mandala_analytics_settings(): array
     return wp_parse_args((array) get_option('mandala_analytics', []), [
         'own' => 'yes',               // saját mérés: Meta pixel + GA4 a témából, a PixelYourSite néma
         'meta_pixel' => '2165657357605171',
+        // Második pixel (vesszővel több is): minden böngészős esemény ide is megy. 2026-11-27: a régi pixel
+        // (690514507986321) korlátozása feloldva, az új (2165657357605171) még védett adat módban – a Meta így is látja
+        // a kosárba tételt / vásárlást (CRM 186228639).
+        'meta_pixel_extra' => '690514507986321',
         'ga4' => 'G-K7GBNYNH24',
         'consent_default' => 'yes',   // Consent Mode v2 alapállapot (elutasítva) a GTM betöltése előtt
         'pys_consent' => 'yes',       // PixelYourSite a süti sáv választása szerint (Meta csak marketing-hozzájárulással)
@@ -186,7 +190,8 @@ add_action('wp_head', function () {
     }
     $s = mandala_analytics_settings();
     $ev = mandala_own_page_events();
-    $cfg = ['px' => (string) preg_replace('/\D/', '', (string) $s['meta_pixel']), 'ga' => preg_match('/^G-[A-Z0-9]{4,}$/', (string) $s['ga4']) ? (string) $s['ga4'] : '', 'mev' => $ev['meta'], 'gev' => $ev['ga']];
+    $px2 = array_values(array_diff(array_filter(array_map(fn($x) => (string) preg_replace('/\D/', '', $x), explode(',', (string) $s['meta_pixel_extra']))), [(string) preg_replace('/\D/', '', (string) $s['meta_pixel'])]));
+    $cfg = ['px' => (string) preg_replace('/\D/', '', (string) $s['meta_pixel']), 'px2' => $px2, 'ga' => preg_match('/^G-[A-Z0-9]{4,}$/', (string) $s['ga4']) ? (string) $s['ga4'] : '', 'mev' => $ev['meta'], 'gev' => $ev['ga']];
     echo '<script>(function(w,d){var C=' . wp_json_encode($cfg) . ',L=w.mandalaDL=w.mandalaDL||[],on=false;'
         . 'function g(){L.push(arguments);}w.mandalaGtag=g;'
         . 'if(C.ga){var s=d.createElement("script");s.async=true;s.src="https://www.googletagmanager.com/gtag/js?id="+encodeURIComponent(C.ga)+"&l=mandalaDL";(d.head||d.documentElement).appendChild(s);'
@@ -194,7 +199,7 @@ add_action('wp_head', function () {
         . 'function mk(){try{var c=JSON.parse(localStorage.getItem("mandala.cookie.v1")||"null");return !!(c&&c.marketing);}catch(e){return false;}}'
         . 'function load(){if(on||!C.px)return;on=true;'
         . 'if(!w.fbq){!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(w,d,"script","https://connect.facebook.net/en_US/fbevents.js");}'
-        . 'w.fbq("init",C.px);w.fbq("track","PageView");C.mev.forEach(function(e){w.fbq(e[0],e[1],e[2]||{},e[3]||{});});}'
+        . 'w.fbq("init",C.px);(C.px2||[]).forEach(function(x){w.fbq("init",x);});w.fbq("track","PageView");C.mev.forEach(function(e){w.fbq(e[0],e[1],e[2]||{},e[3]||{});});}'
         . 'w.mandalaPx={load:load,on:function(){return on&&mk();},track:function(t,n,p,o){if(on&&mk()){w.fbq(t,n,p||{},o||{});return true;}return false;}};'
         . 'd.addEventListener("mandala:consent",function(e){var p=e.detail||{};if(p.marketing){if(on){w.fbq("consent","grant");}else{load();}}else if(on){w.fbq("consent","revoke");}});'
         . 'if(mk())load();'
@@ -424,6 +429,7 @@ add_action('admin_menu', function () {
         echo '<table class="form-table">'
             . $box('own', 'Saját mérés (a PixelYourSite helyett)', 'A Meta pixelt és a GA4-et a téma tölti be és küldi az eseményeket (oldal, termék, kategória, keresés, kosárba, pénztár, vásárlás); a Meta csak marketing-hozzájárulással. A pénztár és a vásárlás szerveroldali párját a HelloProVision Ads hub küldi. Bekapcsolva a PixelYourSite néma – utána kikapcsolható. A Google Ads konverziót a Google for WooCommerce adja.')
             . $text('meta_pixel', 'Meta pixel azonosító', 'Saját méréshez.')
+            . $text('meta_pixel_extra', 'További Meta pixel(ek)', 'Vesszővel elválasztva; minden böngészős esemény ezekre is megy.')
             . $text('ga4', 'GA4 mérési azonosító', 'Saját méréshez (G-…).')
             . $box('consent_default', 'Consent Mode v2 alapállapot', 'A GTM előtt minden mérés „elutasítva”, a süti sáv választása frissíti. Kapcsold ki, ha külön süti-kezelő bővítmény állítja.')
             . $box('pys_consent', 'PixelYourSite a süti sáv szerint', 'A Meta (és a többi hirdetési) pixel csak marketing-hozzájárulással töltődik be; a Google Consent Mode értékei a vásárló választása szerint mennek (a PixelYourSite magától „engedélyezve” állapotot küldene). Kell hozzá a Consent Mode alapállapot is.')
